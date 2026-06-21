@@ -1,0 +1,8 @@
+import { IsArray, IsDateString, IsNotEmpty, IsOptional, IsString, IsUUID, ValidateNested } from 'class-validator';
+export class CreateEncounterDto { @IsUUID() patientId!: string; @IsOptional() @IsUUID() providerId?: string; @IsOptional() @IsUUID() facilityId?: string; @IsOptional() @IsUUID() appointmentId?: string; @IsOptional() @IsString() type?: string; @IsOptional() @IsString() reason?: string; }
+export class AddDiagnosisDto { @IsUUID() patientId!: string; @IsOptional() @IsString() codeSystem?: string; @IsString() code!: string; @IsString() description!: string; @IsOptional() @IsString() type?: string; }
+export class CreateClinicalNoteDto { @IsUUID() patientId!: string; @IsOptional() @IsUUID() encounterId?: string; @IsString() type!: string; @IsString() title!: string; @IsString() body!: string; }
+export class CreateSoapNoteDto { @IsUUID() patientId!: string; @IsUUID() encounterId!: string; @IsString() subjective!: string; @IsString() objective!: string; @IsString() assessment!: string; @IsString() plan!: string; }
+export class PrescriptionItemDto { @IsOptional() @IsUUID() drugId?: string; @IsString() drugName!: string; @IsString() dose!: string; @IsString() route!: string; @IsString() frequency!: string; quantity!: number; refillsAllowed?: number; instructions?: string; }
+export class CreatePrescriptionDto { @IsUUID() patientId!: string; @IsUUID() providerId!: string; @IsOptional() @IsUUID() encounterId?: string; @IsOptional() @IsString() sig?: string; @IsArray() items!: PrescriptionItemDto[]; }
+export class CreateCarePlanDto { @IsUUID() patientId!: string; @IsOptional() @IsUUID() encounterId?: string; @IsString() title!: string; @IsOptional() @IsString() summary?: string; }

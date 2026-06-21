@@ -1,0 +1,12 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { PrismaService } from '@hcloud/database';
+@Injectable()
+export class PharmacyService { constructor(private readonly prisma: PrismaService) {}
+  drugs(tenantId: string, search?: string) { return this.prisma.drug.findMany({ where: { tenantId, active: true, deletedAt: null, name: search ? { contains: search, mode: 'insensitive' } : undefined }, take: 200, orderBy: { name: 'asc' } }); }
+  createDrug(tenantId: string, dto: any) { return this.prisma.drug.create({ data: { tenantId, rxNormCode: dto.rxNormCode, ndc: dto.ndc, name: dto.name, genericName: dto.genericName, form: dto.form, strength: dto.strength, route: dto.route, controlledSubstanceSchedule: dto.controlledSubstanceSchedule, metadata: dto.metadata ?? {} } }); }
+  inventory(tenantId: string, facilityId?: string) { return this.prisma.pharmacyInventory.findMany({ where: { tenantId, facilityId, deletedAt: null }, orderBy: { updatedAt: 'desc' } }); }
+  stock(tenantId: string, dto: any) { return this.prisma.pharmacyInventory.create({ data: { tenantId, facilityId: dto.facilityId, drugId: dto.drugId, lotNumber: dto.lotNumber, quantityOnHand: dto.quantityOnHand, reorderLevel: dto.reorderLevel ?? 0, expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : undefined } }); }
+  refill(tenantId: string, prescriptionId: string) { return this.prisma.refill.create({ data: { tenantId, prescriptionId, status: 'REQUESTED' } }); }
+  async dispense(tenantId: string, dto: any) { return this.prisma.$transaction(async (tx) => { if (dto.inventoryId) { const inv = await tx.pharmacyInventory.findFirstOrThrow({ where: { tenantId, id: dto.inventoryId } }); if (Number(inv.quantityOnHand) < Number(dto.quantity)) throw new BadRequestException('Insufficient inventory'); await tx.pharmacyInventory.update({ where: { id: inv.id }, data: { quantityOnHand: { decrement: dto.quantity } } }); } const event = await tx.dispenseEvent.create({ data: { tenantId, prescriptionId: dto.prescriptionId, inventoryId: dto.inventoryId, quantity: dto.quantity, dispensedById: dto.dispensedById } }); await tx.prescription.update({ where: { id: dto.prescriptionId }, data: { status: 'DISPENSED' } }); return event; }); }
+  adherence(tenantId: string, dto: any) { return this.prisma.medicationAdherenceEvent.create({ data: { tenantId, patientId: dto.patientId, prescriptionId: dto.prescriptionId, eventType: dto.eventType, eventAt: new Date(dto.eventAt ?? Date.now()), metadata: dto.metadata ?? {} } }); }
+}

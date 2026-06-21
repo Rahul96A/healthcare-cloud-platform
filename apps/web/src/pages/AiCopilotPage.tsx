@@ -1,0 +1,6 @@
+import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { Box, Button, Card, CardContent, TextField, Typography } from '@mui/material';
+import { endpoints } from '../api/client';
+import { PageHeader } from '../components/Page';
+export function AiCopilotPage() { const [message, setMessage] = useState('Summarize the patient risk factors and next best clinical actions.'); const mutation = useMutation({ mutationFn: () => endpoints.copilot(message) }); return <><PageHeader title="Medical AI Copilot" subtitle="RAG-grounded, policy-controlled clinical assistant with human review."/><Card><CardContent><TextField fullWidth multiline minRows={5} label="Ask the copilot" value={message} onChange={(e) => setMessage(e.target.value)} sx={{ mb: 2 }}/><Button variant="contained" onClick={() => mutation.mutate()} disabled={mutation.isPending}>Run clinical assistant</Button>{mutation.data && <Box sx={{ mt: 3 }}><Typography variant="h6">Draft response</Typography><Typography whiteSpace="pre-wrap">{mutation.data.content}</Typography><Typography variant="caption" color="warning.main">Requires clinician review before use in care decisions.</Typography></Box>}</CardContent></Card></>; }

@@ -1,0 +1,9 @@
+variable "location" { default = "eastus" }
+variable "resource_group_name" { default = "rg-hcloud-prod" }
+variable "acr_name" { default = "hcloudprodacr" }
+variable "postgres_name" { default = "hcloud-prod-pg" }
+variable "redis_name" { default = "hcloud-prod-redis" }
+variable "storage_name" { default = "hcloudprodstorage" }
+variable "key_vault_name" { default = "hcloud-prod-kv" }
+variable "postgres_admin" { sensitive = true }
+variable "postgres_password" { sensitive = true }

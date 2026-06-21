@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hcloud-config
+  namespace: hcloud
+data:
+  NODE_ENV: production
+  PORT: "3000"
+  REDIS_URL: redis://redis:6379
+  CORS_ORIGINS: https://app.example.com

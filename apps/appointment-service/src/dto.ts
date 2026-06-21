@@ -1,0 +1,6 @@
+import { IsDateString, IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
+export class CreateAvailabilityDto { @IsUUID() providerId!: string; @IsOptional() @IsUUID() facilityId?: string; @IsDateString() startsAt!: string; @IsDateString() endsAt!: string; capacity?: number; @IsOptional() @IsEnum(['IN_PERSON','VIDEO','PHONE','HOME_VISIT']) type?: any; }
+export class BookAppointmentDto { @IsUUID() patientId!: string; @IsUUID() providerId!: string; @IsOptional() @IsUUID() facilityId?: string; @IsDateString() startsAt!: string; @IsDateString() endsAt!: string; @IsOptional() @IsEnum(['IN_PERSON','VIDEO','PHONE','HOME_VISIT']) type?: any; @IsOptional() @IsString() reason?: string; @IsOptional() @IsString() recurrenceRule?: string; }
+export class RescheduleDto { @IsDateString() startsAt!: string; @IsDateString() endsAt!: string; @IsOptional() @IsString() reason?: string; }
+export class CancelDto { @IsString() reason!: string; }
+export class WaitlistDto { @IsUUID() patientId!: string; @IsOptional() @IsUUID() providerId?: string; @IsOptional() @IsDateString() preferredAfter?: string; @IsOptional() @IsDateString() preferredBefore?: string; @IsOptional() @IsString() reason?: string; }

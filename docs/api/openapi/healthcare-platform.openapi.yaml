@@ -1,0 +1,40 @@
+openapi: 3.1.0
+info:
+  title: Healthcare Cloud Platform API
+  version: 1.0.0
+servers:
+  - url: https://api.example.com/api/v1
+security:
+  - bearerAuth: []
+paths:
+  /patients:
+    get:
+      summary: Search patients
+      parameters:
+        - in: header
+          name: x-tenant-id
+          required: true
+          schema: { type: string, format: uuid }
+      responses: { '200': { description: OK } }
+    post:
+      summary: Register patient
+      responses: { '201': { description: Created } }
+  /patients/{id}/360:
+    get:
+      summary: Patient 360 dashboard
+      responses: { '200': { description: OK } }
+  /encounters:
+    post:
+      summary: Create encounter
+      responses: { '201': { description: Created } }
+  /appointments:
+    post:
+      summary: Book appointment
+      responses: { '201': { description: Created } }
+  /ai/copilot/chat:
+    post:
+      summary: Clinical AI copilot chat
+      responses: { '200': { description: AI response } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

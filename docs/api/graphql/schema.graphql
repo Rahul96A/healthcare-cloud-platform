@@ -1,0 +1,6 @@
+type Query {
+  health: String!
+  patient360(patientId: ID!): String!
+  executiveDashboard: String!
+  clinicalSearch(query: String!): String!
+}

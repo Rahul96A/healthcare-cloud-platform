@@ -1,0 +1,17 @@
+import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { AppShell } from './components/AppShell';
+import { LoginPage } from './pages/LoginPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { PatientsPage } from './pages/PatientsPage';
+import { Patient360Page } from './pages/Patient360Page';
+import { AppointmentsPage } from './pages/AppointmentsPage';
+import { EHRPage } from './pages/EHRPage';
+import { TelemedicinePage } from './pages/TelemedicinePage';
+import { PharmacyPage } from './pages/PharmacyPage';
+import { LabPage } from './pages/LabPage';
+import { BillingPage } from './pages/BillingPage';
+import { InsurancePage } from './pages/InsurancePage';
+import { AnalyticsPage } from './pages/AnalyticsPage';
+import { AiCopilotPage } from './pages/AiCopilotPage';
+import { AdminPage } from './pages/AdminPage';
+export const router = createBrowserRouter([{ path: '/', element: <Navigate to="/app/dashboard" replace/> }, { path: '/login', element: <LoginPage/> }, { path: '/app', element: <AppShell/>, children: [{ path: 'dashboard', element: <DashboardPage/> }, { path: 'patients', element: <PatientsPage/> }, { path: 'patients/:patientId/360', element: <Patient360Page/> }, { path: 'appointments', element: <AppointmentsPage/> }, { path: 'ehr', element: <EHRPage/> }, { path: 'telemedicine', element: <TelemedicinePage/> }, { path: 'pharmacy', element: <PharmacyPage/> }, { path: 'lab', element: <LabPage/> }, { path: 'billing', element: <BillingPage/> }, { path: 'insurance', element: <InsurancePage/> }, { path: 'analytics', element: <AnalyticsPage/> }, { path: 'ai', element: <AiCopilotPage/> }, { path: 'admin', element: <AdminPage/> }] }]);

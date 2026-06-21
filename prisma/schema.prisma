@@ -1,0 +1,1726 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgcrypto, citext, pg_trgm]
+}
+
+enum TenantType {
+  HOSPITAL
+  CLINIC
+  MEDICAL_GROUP
+  LABORATORY
+  PHARMACY
+  INSURANCE_COMPANY
+}
+
+enum TenantIsolationMode {
+  SHARED_DATABASE
+  SCHEMA_PER_TENANT
+  DATABASE_PER_TENANT
+}
+
+enum TenantStatus {
+  PROVISIONING
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  LOCKED
+  DISABLED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  UNKNOWN
+}
+
+enum PatientStatus {
+  ACTIVE
+  INACTIVE
+  DECEASED
+  MERGED
+}
+
+enum EncounterStatus {
+  PLANNED
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+  ENTERED_IN_ERROR
+}
+
+enum AppointmentStatus {
+  REQUESTED
+  BOOKED
+  CONFIRMED
+  CHECKED_IN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+  RESCHEDULED
+  WAITLISTED
+}
+
+enum AppointmentType {
+  IN_PERSON
+  VIDEO
+  PHONE
+  HOME_VISIT
+}
+
+enum PrescriptionStatus {
+  DRAFT
+  ACTIVE
+  SIGNED
+  DISPENSED
+  CANCELLED
+  COMPLETED
+}
+
+enum LabOrderStatus {
+  DRAFT
+  ORDERED
+  SAMPLE_COLLECTED
+  IN_PROGRESS
+  RESULTED
+  APPROVED
+  CANCELLED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  OPEN
+  PARTIALLY_PAID
+  PAID
+  VOID
+  OVERDUE
+  REFUNDED
+}
+
+enum PaymentStatus {
+  INITIATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+}
+
+enum ClaimStatus {
+  DRAFT
+  SUBMITTED
+  ACCEPTED
+  REJECTED
+  DENIED
+  PAID
+  PARTIALLY_PAID
+  APPEALED
+  CLOSED
+}
+
+enum DocumentStatus {
+  UPLOADED
+  PROCESSING
+  CLASSIFIED
+  OCR_COMPLETE
+  VERIFIED
+  ARCHIVED
+  DELETED
+}
+
+enum AiRunStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+  REQUIRES_REVIEW
+}
+
+enum OutboxStatus {
+  PENDING
+  PUBLISHED
+  FAILED
+  DEAD_LETTER
+}
+
+enum AuditAction {
+  CREATE
+  READ
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  EXPORT
+  PRINT
+  BREAK_GLASS
+  AI_USE
+}
+
+model Tenant {
+  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String
+  slug           String              @unique
+  type           TenantType
+  isolationMode  TenantIsolationMode @default(SHARED_DATABASE)
+  status         TenantStatus        @default(PROVISIONING)
+  region         String              @default("eastus")
+  metadata       Json                @default("{}")
+  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @db.Timestamptz(6)
+  deletedAt      DateTime?           @db.Timestamptz(6)
+  @@map("tenants")
+}
+
+model TenantDomain {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  domain    String   @unique
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, verified])
+  @@map("tenant_domains")
+}
+
+model TenantFeature {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  feature   String
+  enabled   Boolean  @default(true)
+  config    Json     @default("{}")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, feature])
+  @@map("tenant_features")
+}
+
+model Facility {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  name      String
+  type      String
+  npi       String?
+  taxId     String?
+  phone     String?
+  email     String?
+  address   Json     @default("{}")
+  timezone  String   @default("UTC")
+  status    String   @default("ACTIVE")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, status, name])
+  @@map("facilities")
+}
+
+model Department {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  facilityId String  @db.Uuid
+  name      String
+  specialty String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, facilityId, name])
+  @@map("departments")
+}
+
+model User {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String     @db.Uuid
+  email        String
+  passwordHash String?
+  firstName    String
+  lastName     String
+  status       UserStatus @default(INVITED)
+  phone        String?
+  locale       String     @default("en-US")
+  timezone     String     @default("UTC")
+  lastLoginAt  DateTime?  @db.Timestamptz(6)
+  profile      Json       @default("{}")
+  createdAt    DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(6)
+  deletedAt    DateTime?  @db.Timestamptz(6)
+  @@unique([tenantId, email])
+  @@index([tenantId, status, lastName])
+  @@map("users")
+}
+
+model Role {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  name      String
+  label     String
+  system    Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, name])
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String   @db.Uuid
+  name        String
+  description String
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt   DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, name])
+  @@map("permissions")
+}
+
+model UserRole {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  userId    String   @db.Uuid
+  roleId    String   @db.Uuid
+  facilityId String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, userId, roleId, facilityId])
+  @@index([tenantId, userId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String   @db.Uuid
+  roleId       String   @db.Uuid
+  permissionId String   @db.Uuid
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt    DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model MfaDevice {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId   String   @db.Uuid
+  userId     String   @db.Uuid
+  type       String
+  secretHash String
+  enabled    Boolean  @default(false)
+  verifiedAt DateTime? @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt  DateTime? @db.Timestamptz(6)
+  @@index([tenantId, userId, enabled])
+  @@map("mfa_devices")
+}
+
+model SsoConnection {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  provider  String
+  protocol  String
+  issuer    String
+  clientId  String
+  metadata  Json     @default("{}")
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, provider])
+  @@map("sso_connections")
+}
+
+model Session {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  userId    String   @db.Uuid
+  tokenHash String
+  ipAddress String?
+  userAgent String?
+  expiresAt DateTime @db.Timestamptz(6)
+  revokedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, userId, expiresAt])
+  @@map("sessions")
+}
+
+model Provider {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId      String   @db.Uuid
+  userId        String?  @db.Uuid
+  facilityId    String?  @db.Uuid
+  departmentId  String?  @db.Uuid
+  firstName     String
+  lastName      String
+  specialty     String
+  licenseNumber String
+  npi           String?
+  status        String   @default("ACTIVE")
+  profile       Json     @default("{}")
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt     DateTime? @db.Timestamptz(6)
+  @@index([tenantId, facilityId, specialty, status])
+  @@index([tenantId, lastName])
+  @@map("providers")
+}
+
+model Patient {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String        @db.Uuid
+  facilityId  String?       @db.Uuid
+  mrn         String
+  firstName   String
+  middleName  String?
+  lastName    String
+  dateOfBirth DateTime      @db.Date
+  gender      Gender        @default(UNKNOWN)
+  status      PatientStatus @default(ACTIVE)
+  phone       String?
+  email       String?
+  address     Json          @default("{}")
+  preferredLanguage String? @default("en")
+  deceasedAt  DateTime?     @db.Timestamptz(6)
+  metadata    Json          @default("{}")
+  createdAt   DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(6)
+  deletedAt   DateTime?     @db.Timestamptz(6)
+  @@unique([tenantId, mrn])
+  @@index([tenantId, lastName, firstName])
+  @@index([tenantId, dateOfBirth])
+  @@map("patients")
+}
+
+model PatientIdentifier {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  system    String
+  type      String
+  value     String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, system, value])
+  @@index([tenantId, patientId])
+  @@map("patient_identifiers")
+}
+
+model PatientContact {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  type      String
+  value     String
+  use       String?
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, type])
+  @@map("patient_contacts")
+}
+
+model EmergencyContact {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String   @db.Uuid
+  patientId    String   @db.Uuid
+  name         String
+  relationship String
+  phone        String
+  email        String?
+  priority     Int      @default(1)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt    DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, priority])
+  @@map("emergency_contacts")
+}
+
+model MedicalHistory {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  condition String
+  onsetDate DateTime? @db.Date
+  resolvedDate DateTime? @db.Date
+  notes     String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, condition])
+  @@map("medical_histories")
+}
+
+model FamilyHistory {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  relationship String
+  condition String
+  ageAtOnset Int?
+  notes     String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, condition])
+  @@map("family_histories")
+}
+
+model Allergy {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  allergen  String
+  reaction  String
+  severity  String
+  status    String   @default("ACTIVE")
+  recordedAt DateTime @default(now()) @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, status])
+  @@map("allergies")
+}
+
+model Vaccination {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  vaccine   String
+  lotNumber String?
+  administeredAt DateTime @db.Date
+  administeredBy String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, administeredAt])
+  @@map("vaccinations")
+}
+
+model Vital {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  encounterId String? @db.Uuid
+  type      String
+  value     Decimal? @db.Decimal(10, 2)
+  unit      String?
+  components Json    @default("{}")
+  recordedAt DateTime @default(now()) @db.Timestamptz(6)
+  recordedById String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, recordedAt])
+  @@map("vitals")
+}
+
+model PatientFlag {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  type      String
+  label     String
+  severity  String   @default("INFO")
+  active    Boolean  @default(true)
+  metadata  Json     @default("{}")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, active])
+  @@map("patient_flags")
+}
+
+model CareTeamMember {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  providerId String? @db.Uuid
+  userId    String?  @db.Uuid
+  role      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, active])
+  @@map("care_team_members")
+}
+
+model InsurancePayer {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  name      String
+  payerCode String
+  type      String
+  ediConfig Json     @default("{}")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, payerCode])
+  @@map("insurance_payers")
+}
+
+model InsurancePolicy {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  payerId   String   @db.Uuid
+  policyNumber String
+  groupNumber String?
+  planName  String
+  coverage  Json     @default("{}")
+  effectiveFrom DateTime @db.Date
+  effectiveTo DateTime? @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, payerId, policyNumber])
+  @@map("insurance_policies")
+}
+
+model PatientInsurance {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  policyId  String   @db.Uuid
+  memberId  String
+  priority  Int      @default(1)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, priority])
+  @@map("patient_insurances")
+}
+
+model Encounter {
+  id        String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String          @db.Uuid
+  patientId String          @db.Uuid
+  providerId String?        @db.Uuid
+  facilityId String?        @db.Uuid
+  appointmentId String?     @db.Uuid
+  type      String          @default("AMBULATORY")
+  status    EncounterStatus @default(PLANNED)
+  reason    String?
+  startedAt DateTime?       @db.Timestamptz(6)
+  endedAt   DateTime?       @db.Timestamptz(6)
+  signedAt  DateTime?       @db.Timestamptz(6)
+  metadata  Json            @default("{}")
+  createdAt DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime        @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime?       @db.Timestamptz(6)
+  @@index([tenantId, patientId, createdAt])
+  @@index([tenantId, providerId, status])
+  @@map("encounters")
+}
+
+model Diagnosis {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  encounterId String? @db.Uuid
+  codeSystem String  @default("ICD-10")
+  code      String
+  description String
+  type      String   @default("PRIMARY")
+  onsetDate DateTime? @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, code])
+  @@map("diagnoses")
+}
+
+model Condition {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  code      String
+  display   String
+  clinicalStatus String @default("ACTIVE")
+  verificationStatus String @default("CONFIRMED")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, clinicalStatus])
+  @@map("conditions")
+}
+
+model ClinicalNote {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  encounterId String? @db.Uuid
+  authorId  String?  @db.Uuid
+  type      String
+  status    String   @default("DRAFT")
+  title     String
+  body      String
+  version   Int      @default(1)
+  signedAt  DateTime? @db.Timestamptz(6)
+  signedById String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, createdAt])
+  @@index([tenantId, encounterId])
+  @@map("clinical_notes")
+}
+
+model ClinicalNoteVersion {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  noteId    String   @db.Uuid
+  version   Int
+  body      String
+  status    String
+  changedById String? @db.Uuid
+  changeReason String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, noteId, version])
+  @@map("clinical_note_versions")
+}
+
+model SoapNote {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  clinicalNoteId String @db.Uuid
+  subjective String
+  objective  String
+  assessment String
+  plan       String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, clinicalNoteId])
+  @@map("soap_notes")
+}
+
+model ProgressNote {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  encounterId String @db.Uuid
+  note      String
+  authorId  String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, encounterId, createdAt])
+  @@map("progress_notes")
+}
+
+model Drug {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  rxNormCode String?
+  ndc       String?
+  name      String
+  genericName String?
+  form      String
+  strength  String
+  route     String
+  controlledSubstanceSchedule String?
+  active    Boolean  @default(true)
+  metadata  Json     @default("{}")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, name])
+  @@map("drugs")
+}
+
+model Prescription {
+  id        String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String             @db.Uuid
+  patientId String             @db.Uuid
+  encounterId String?          @db.Uuid
+  providerId String            @db.Uuid
+  status    PrescriptionStatus @default(DRAFT)
+  sig       String?
+  signedAt  DateTime?          @db.Timestamptz(6)
+  validUntil DateTime?         @db.Date
+  pharmacyId String?           @db.Uuid
+  createdAt DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime           @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime?          @db.Timestamptz(6)
+  @@index([tenantId, patientId, status])
+  @@index([tenantId, providerId, createdAt])
+  @@map("prescriptions")
+}
+
+model PrescriptionItem {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  prescriptionId String @db.Uuid
+  drugId    String?  @db.Uuid
+  drugName  String
+  dose      String
+  route     String
+  frequency String
+  quantity  Decimal  @db.Decimal(10, 2)
+  refillsAllowed Int @default(0)
+  instructions String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, prescriptionId])
+  @@map("prescription_items")
+}
+
+model Refill {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  prescriptionId String @db.Uuid
+  status    String   @default("REQUESTED")
+  requestedAt DateTime @default(now()) @db.Timestamptz(6)
+  approvedAt DateTime? @db.Timestamptz(6)
+  dispensedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, prescriptionId, status])
+  @@map("refills")
+}
+
+model CarePlan {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  encounterId String? @db.Uuid
+  title     String
+  status    String   @default("ACTIVE")
+  summary   String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, status])
+  @@map("care_plans")
+}
+
+model CarePlanGoal {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  carePlanId String  @db.Uuid
+  description String
+  targetDate DateTime? @db.Date
+  status    String   @default("ACTIVE")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, carePlanId, status])
+  @@map("care_plan_goals")
+}
+
+model CarePlanTask {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  carePlanId String  @db.Uuid
+  title     String
+  assignedToId String? @db.Uuid
+  dueAt     DateTime? @db.Timestamptz(6)
+  status    String   @default("OPEN")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, carePlanId, status])
+  @@map("care_plan_tasks")
+}
+
+model DischargeSummary {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  encounterId String @db.Uuid
+  summary   String
+  medications Json   @default("[]")
+  followUp   Json    @default("[]")
+  signedAt   DateTime? @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt  DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, encounterId])
+  @@map("discharge_summaries")
+}
+
+model ImagingReport {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  encounterId String? @db.Uuid
+  modality  String
+  bodySite  String?
+  impression String
+  findings  String
+  reportDate DateTime @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, reportDate])
+  @@map("imaging_reports")
+}
+
+model AvailabilitySlot {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  providerId String  @db.Uuid
+  facilityId String? @db.Uuid
+  startsAt  DateTime @db.Timestamptz(6)
+  endsAt    DateTime @db.Timestamptz(6)
+  capacity  Int      @default(1)
+  booked    Int      @default(0)
+  type      AppointmentType @default(IN_PERSON)
+  metadata  Json     @default("{}")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, providerId, startsAt, endsAt])
+  @@map("availability_slots")
+}
+
+model Appointment {
+  id        String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String            @db.Uuid
+  patientId String            @db.Uuid
+  providerId String           @db.Uuid
+  facilityId String?          @db.Uuid
+  type      AppointmentType   @default(IN_PERSON)
+  status    AppointmentStatus @default(BOOKED)
+  startsAt  DateTime          @db.Timestamptz(6)
+  endsAt    DateTime          @db.Timestamptz(6)
+  reason    String?
+  recurrenceRule String?
+  cancellationReason String?
+  metadata  Json              @default("{}")
+  createdAt DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime          @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime?         @db.Timestamptz(6)
+  @@index([tenantId, providerId, startsAt, endsAt])
+  @@index([tenantId, patientId, startsAt])
+  @@index([tenantId, status, startsAt])
+  @@map("appointments")
+}
+
+model AppointmentStatusHistory {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  appointmentId String @db.Uuid
+  fromStatus AppointmentStatus?
+  toStatus AppointmentStatus
+  reason    String?
+  changedById String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, appointmentId, createdAt])
+  @@map("appointment_status_history")
+}
+
+model WaitlistEntry {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  providerId String? @db.Uuid
+  preferredAfter DateTime? @db.Timestamptz(6)
+  preferredBefore DateTime? @db.Timestamptz(6)
+  reason    String?
+  status    String   @default("WAITING")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, status, createdAt])
+  @@map("waitlist_entries")
+}
+
+model TelemedicineSession {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  appointmentId String? @db.Uuid
+  patientId String @db.Uuid
+  providerId String @db.Uuid
+  status    String   @default("SCHEDULED")
+  roomName  String
+  startedAt DateTime? @db.Timestamptz(6)
+  endedAt   DateTime? @db.Timestamptz(6)
+  summary   String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, appointmentId])
+  @@index([tenantId, patientId, createdAt])
+  @@map("telemedicine_sessions")
+}
+
+model TelemedicineChatMessage {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  sessionId String   @db.Uuid
+  senderUserId String? @db.Uuid
+  message   String
+  attachments Json   @default("[]")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, sessionId, createdAt])
+  @@map("telemedicine_chat_messages")
+}
+
+model TelemedicineFile {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  sessionId String   @db.Uuid
+  documentId String  @db.Uuid
+  sharedById String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, sessionId])
+  @@map("telemedicine_files")
+}
+
+model TelemedicineRecording {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  sessionId String   @db.Uuid
+  storageUri String
+  durationSeconds Int?
+  status    String   @default("PROCESSING")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, sessionId, status])
+  @@map("telemedicine_recordings")
+}
+
+model PharmacyInventory {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  facilityId String? @db.Uuid
+  drugId    String   @db.Uuid
+  lotNumber String?
+  quantityOnHand Decimal @db.Decimal(12, 2)
+  reorderLevel Decimal @default(0) @db.Decimal(12, 2)
+  expiresAt DateTime? @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, facilityId, drugId])
+  @@map("pharmacy_inventory")
+}
+
+model DispenseEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  prescriptionId String @db.Uuid
+  inventoryId String? @db.Uuid
+  quantity Decimal @db.Decimal(12, 2)
+  dispensedById String? @db.Uuid
+  dispensedAt DateTime @default(now()) @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, prescriptionId, dispensedAt])
+  @@map("dispense_events")
+}
+
+model MedicationAdherenceEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  prescriptionId String? @db.Uuid
+  eventType String
+  eventAt   DateTime @db.Timestamptz(6)
+  metadata  Json     @default("{}")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, eventAt])
+  @@map("medication_adherence_events")
+}
+
+model LabTest {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  code      String
+  name      String
+  specimenType String
+  referenceRange Json @default("{}")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, code])
+  @@map("lab_tests")
+}
+
+model LabOrder {
+  id        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String         @db.Uuid
+  patientId String         @db.Uuid
+  encounterId String?      @db.Uuid
+  providerId String?       @db.Uuid
+  status    LabOrderStatus @default(ORDERED)
+  priority  String         @default("ROUTINE")
+  orderedAt DateTime       @default(now()) @db.Timestamptz(6)
+  diagnosisCodes Json      @default("[]")
+  createdAt DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime       @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime?      @db.Timestamptz(6)
+  @@index([tenantId, patientId, orderedAt])
+  @@index([tenantId, status, orderedAt])
+  @@map("lab_orders")
+}
+
+model LabOrderItem {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  labOrderId String  @db.Uuid
+  labTestId String?  @db.Uuid
+  testCode  String
+  testName  String
+  status    String   @default("ORDERED")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, labOrderId, status])
+  @@map("lab_order_items")
+}
+
+model LabSample {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  labOrderId String  @db.Uuid
+  accessionNumber String
+  specimenType String
+  collectedAt DateTime? @db.Timestamptz(6)
+  collectedById String? @db.Uuid
+  status    String   @default("PENDING_COLLECTION")
+  chainOfCustody Json @default("[]")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, accessionNumber])
+  @@index([tenantId, labOrderId, status])
+  @@map("lab_samples")
+}
+
+model LabResult {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  labOrderId String  @db.Uuid
+  patientId String   @db.Uuid
+  status    String   @default("PRELIMINARY")
+  resultSummary String?
+  resultedAt DateTime? @db.Timestamptz(6)
+  approvedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, resultedAt])
+  @@index([tenantId, labOrderId])
+  @@map("lab_results")
+}
+
+model LabResultValue {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  labResultId String @db.Uuid
+  testCode  String
+  name      String
+  value     String
+  unit      String?
+  flag      String?
+  referenceRange String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, labResultId])
+  @@map("lab_result_values")
+}
+
+model LabResultApproval {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  labResultId String @db.Uuid
+  approvedById String @db.Uuid
+  decision  String
+  comments  String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, labResultId, createdAt])
+  @@map("lab_result_approvals")
+}
+
+model PriceBook {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  name      String
+  currency  String   @default("USD")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, active])
+  @@map("price_books")
+}
+
+model ServiceCode {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  code      String
+  system    String
+  description String
+  unitPriceMinor Int
+  currency  String   @default("USD")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, system, code])
+  @@map("service_codes")
+}
+
+model Invoice {
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String        @db.Uuid
+  patientId String        @db.Uuid
+  encounterId String?     @db.Uuid
+  invoiceNumber String
+  status    InvoiceStatus @default(DRAFT)
+  currency  String        @default("USD")
+  subtotalMinor Int       @default(0)
+  taxMinor  Int           @default(0)
+  totalMinor Int          @default(0)
+  balanceMinor Int        @default(0)
+  issuedAt  DateTime?     @db.Timestamptz(6)
+  dueAt     DateTime?     @db.Timestamptz(6)
+  createdAt DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime      @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime?     @db.Timestamptz(6)
+  @@unique([tenantId, invoiceNumber])
+  @@index([tenantId, patientId, status])
+  @@index([tenantId, status, createdAt])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  invoiceId String   @db.Uuid
+  serviceCodeId String? @db.Uuid
+  description String
+  quantity  Decimal  @db.Decimal(10, 2)
+  unitPriceMinor Int
+  taxMinor Int @default(0)
+  totalMinor Int
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, invoiceId])
+  @@map("invoice_lines")
+}
+
+model Payment {
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String        @db.Uuid
+  invoiceId String?       @db.Uuid
+  patientId String?       @db.Uuid
+  status    PaymentStatus @default(INITIATED)
+  amountMinor Int
+  currency  String        @default("USD")
+  method    String
+  gatewayReference String?
+  capturedAt DateTime?    @db.Timestamptz(6)
+  metadata  Json          @default("{}")
+  createdAt DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime      @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime?     @db.Timestamptz(6)
+  @@index([tenantId, invoiceId, status])
+  @@map("payments")
+}
+
+model Refund {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  paymentId String   @db.Uuid
+  amountMinor Int
+  currency  String   @default("USD")
+  reason    String
+  status    String   @default("REQUESTED")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, paymentId, status])
+  @@map("refunds")
+}
+
+model EligibilityCheck {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  payerId   String   @db.Uuid
+  status    String
+  request   Json     @default("{}")
+  response  Json     @default("{}")
+  checkedAt DateTime @default(now()) @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, checkedAt])
+  @@map("eligibility_checks")
+}
+
+model Authorization {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  payerId   String   @db.Uuid
+  authorizationNumber String?
+  status    String   @default("REQUESTED")
+  serviceCodes Json  @default("[]")
+  validFrom DateTime? @db.Date
+  validTo   DateTime? @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, status])
+  @@map("authorizations")
+}
+
+model InsuranceClaim {
+  id        String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String      @db.Uuid
+  patientId String      @db.Uuid
+  invoiceId String?     @db.Uuid
+  payerId   String      @db.Uuid
+  claimNumber String
+  status    ClaimStatus @default(DRAFT)
+  totalChargeMinor Int  @default(0)
+  allowedMinor Int      @default(0)
+  paidMinor Int         @default(0)
+  currency String       @default("USD")
+  submittedAt DateTime? @db.Timestamptz(6)
+  adjudicatedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime    @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime?   @db.Timestamptz(6)
+  @@unique([tenantId, claimNumber])
+  @@index([tenantId, payerId, status, submittedAt])
+  @@map("insurance_claims")
+}
+
+model ClaimLine {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  claimId   String   @db.Uuid
+  serviceCode String
+  description String
+  chargeMinor Int
+  allowedMinor Int @default(0)
+  paidMinor Int @default(0)
+  denialReason String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, claimId])
+  @@map("claim_lines")
+}
+
+model ClaimStatusHistory {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  claimId   String   @db.Uuid
+  fromStatus ClaimStatus?
+  toStatus ClaimStatus
+  reason    String?
+  payload   Json     @default("{}")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, claimId, createdAt])
+  @@map("claim_status_history")
+}
+
+model Document {
+  id        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String         @db.Uuid
+  patientId String?        @db.Uuid
+  encounterId String?      @db.Uuid
+  name      String
+  mimeType  String
+  sizeBytes Int
+  blobUri   String
+  status    DocumentStatus @default(UPLOADED)
+  classification String?
+  checksumSha256 String
+  metadata  Json           @default("{}")
+  createdAt DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime       @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime?      @db.Timestamptz(6)
+  @@index([tenantId, patientId, createdAt])
+  @@index([tenantId, status, createdAt])
+  @@map("documents")
+}
+
+model DocumentVersion {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  documentId String  @db.Uuid
+  version   Int
+  blobUri   String
+  checksumSha256 String
+  createdById String? @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, documentId, version])
+  @@map("document_versions")
+}
+
+model OcrResult {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  documentId String  @db.Uuid
+  engine    String
+  text      String
+  structured Json    @default("{}")
+  confidence Decimal? @db.Decimal(5, 4)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, documentId])
+  @@map("ocr_results")
+}
+
+model AiAgent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  name      String
+  description String
+  graph     Json     @default("{}")
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, name])
+  @@map("ai_agents")
+}
+
+model AiRun {
+  id        String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String      @db.Uuid
+  patientId String?     @db.Uuid
+  agentId   String?     @db.Uuid
+  feature   String
+  provider  String
+  model     String
+  status    AiRunStatus @default(QUEUED)
+  inputHash String
+  outputHash String?
+  humanReviewRequired Boolean @default(true)
+  reviewedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime   @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime?  @db.Timestamptz(6)
+  @@index([tenantId, patientId, createdAt])
+  @@index([tenantId, feature, status])
+  @@map("ai_runs")
+}
+
+model AiPromptMessage {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  aiRunId   String   @db.Uuid
+  role      String
+  contentEncrypted String
+  tokenCount Int?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, aiRunId])
+  @@map("ai_prompt_messages")
+}
+
+model AiOutput {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  aiRunId   String   @db.Uuid
+  contentEncrypted String
+  structured Json @default("{}")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, aiRunId])
+  @@map("ai_outputs")
+}
+
+model AiCitation {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  aiRunId   String   @db.Uuid
+  sourceType String
+  sourceId  String
+  title     String
+  snippet   String
+  score     Decimal? @db.Decimal(8, 6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, aiRunId])
+  @@map("ai_citations")
+}
+
+model EmbeddingDocument {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  title     String
+  sourceType String
+  sourceId  String
+  metadata  Json     @default("{}")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, sourceType, sourceId])
+  @@map("embedding_documents")
+}
+
+model EmbeddingChunk {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  documentId String  @db.Uuid
+  chunkIndex Int
+  content    String
+  embedding  Unsupported("vector(1536)")?
+  metadata   Json    @default("{}")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, documentId, chunkIndex])
+  @@map("embedding_chunks")
+}
+
+model RiskScore {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  patientId String   @db.Uuid
+  scoreType String
+  score     Decimal  @db.Decimal(8, 6)
+  riskLevel String
+  features  Json     @default("{}")
+  modelVersion String
+  calculatedAt DateTime @default(now()) @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, scoreType, calculatedAt])
+  @@index([tenantId, patientId, scoreType])
+  @@map("risk_scores")
+}
+
+model AuditLog {
+  id        String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String      @db.Uuid
+  actorUserId String?   @db.Uuid
+  patientId String?     @db.Uuid
+  action    AuditAction
+  resourceType String
+  resourceId String?
+  ipAddress String?
+  userAgent String?
+  purposeOfUse String?
+  breakGlass Boolean @default(false)
+  metadata  Json        @default("{}")
+  occurredAt DateTime   @default(now()) @db.Timestamptz(6)
+  createdAt DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime    @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime?   @db.Timestamptz(6)
+  @@index([tenantId, actorUserId, occurredAt])
+  @@index([tenantId, patientId, occurredAt])
+  @@map("audit_logs")
+}
+
+model PhiAccessLog {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  actorUserId String? @db.Uuid
+  patientId String   @db.Uuid
+  resourceType String
+  resourceId String
+  purposeOfUse String
+  accessType String
+  lawfulBasis String?
+  occurredAt DateTime @default(now()) @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, patientId, occurredAt])
+  @@index([tenantId, actorUserId, occurredAt])
+  @@map("phi_access_logs")
+}
+
+model SecurityEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  severity  String
+  category  String
+  actorUserId String? @db.Uuid
+  sourceIp  String?
+  message   String
+  metadata  Json     @default("{}")
+  resolvedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, severity, createdAt])
+  @@map("security_events")
+}
+
+model EventStore {
+  id        String   @id @db.Uuid
+  tenantId  String   @db.Uuid
+  aggregateType String
+  aggregateId String
+  aggregateVersion Int
+  eventType String
+  payload   Json
+  metadata  Json     @default("{}")
+  occurredAt DateTime @default(now()) @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, aggregateType, aggregateId, aggregateVersion])
+  @@index([tenantId, eventType, occurredAt])
+  @@map("event_store")
+}
+
+model OutboxEvent {
+  id        String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String      @db.Uuid
+  eventType String
+  aggregateType String?
+  aggregateId String?
+  payload   Json
+  headers   Json        @default("{}")
+  status    OutboxStatus @default(PENDING)
+  attempts  Int         @default(0)
+  availableAt DateTime  @default(now()) @db.Timestamptz(6)
+  publishedAt DateTime? @db.Timestamptz(6)
+  lastError String?
+  createdAt DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime    @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime?   @db.Timestamptz(6)
+  @@index([tenantId, status, availableAt])
+  @@map("outbox_events")
+}
+
+model InboxEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  source    String
+  messageId String
+  processedAt DateTime @default(now()) @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, source, messageId])
+  @@map("inbox_events")
+}
+
+model SagaInstance {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  sagaType  String
+  correlationId String
+  status    String   @default("RUNNING")
+  state     Json     @default("{}")
+  startedAt DateTime @default(now()) @db.Timestamptz(6)
+  completedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, sagaType, correlationId])
+  @@index([tenantId, status, updatedAt])
+  @@map("saga_instances")
+}
+
+model SagaStep {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  sagaInstanceId String @db.Uuid
+  stepName  String
+  status    String
+  payload   Json     @default("{}")
+  error     String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, sagaInstanceId, createdAt])
+  @@map("saga_steps")
+}
+
+model ProjectionOffset {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  projectionName String
+  lastEventId String?
+  lastOccurredAt DateTime? @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, projectionName])
+  @@map("projection_offsets")
+}
+
+model NotificationTemplate {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  name      String
+  channel   String
+  subject   String?
+  body      String
+  variables Json     @default("[]")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@unique([tenantId, name, channel])
+  @@map("notification_templates")
+}
+
+model NotificationEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  recipientUserId String? @db.Uuid
+  patientId String? @db.Uuid
+  channel   String
+  destination String
+  subject   String?
+  body      String
+  status    String   @default("QUEUED")
+  providerReference String?
+  metadata  Json     @default("{}")
+  sentAt    DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  @@index([tenantId, status, createdAt])
+  @@map("notification_events")
+}

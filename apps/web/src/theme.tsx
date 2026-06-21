@@ -1,0 +1,3 @@
+import { createTheme } from '@mui/material/styles';
+export const lightTheme = createTheme({ palette: { mode: 'light', primary: { main: '#1565c0' }, secondary: { main: '#00897b' }, background: { default: '#f6f8fb' } }, shape: { borderRadius: 12 }, typography: { fontFamily: 'Inter, Roboto, sans-serif', button: { textTransform: 'none', fontWeight: 700 } } });
+export const darkTheme = createTheme({ palette: { mode: 'dark', primary: { main: '#64b5f6' }, secondary: { main: '#4db6ac' }, background: { default: '#0f172a', paper: '#111827' } }, shape: { borderRadius: 12 }, typography: { fontFamily: 'Inter, Roboto, sans-serif', button: { textTransform: 'none', fontWeight: 700 } } });

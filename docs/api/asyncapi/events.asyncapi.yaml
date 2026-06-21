@@ -1,0 +1,23 @@
+asyncapi: 3.0.0
+info:
+  title: Healthcare Cloud Events
+  version: 1.0.0
+channels:
+  PatientRegistered:
+    address: PatientRegistered
+    messages:
+      PatientRegistered:
+        payload:
+          type: object
+          properties: { tenantId: { type: string }, patientId: { type: string }, mrn: { type: string } }
+  AppointmentBooked:
+    address: AppointmentBooked
+    messages:
+      AppointmentBooked:
+        payload:
+          type: object
+          properties: { tenantId: { type: string }, appointmentId: { type: string } }
+operations:
+  publishPatientRegistered:
+    action: send
+    channel: { $ref: '#/channels/PatientRegistered' }

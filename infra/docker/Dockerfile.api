@@ -1,0 +1,22 @@
+FROM node:22-alpine AS deps
+WORKDIR /app
+RUN corepack enable
+COPY package.json pnpm-workspace.yaml turbo.json tsconfig.base.json ./
+COPY packages ./packages
+COPY apps ./apps
+COPY prisma ./prisma
+COPY scripts ./scripts
+RUN pnpm install --frozen-lockfile=false
+RUN pnpm prisma:generate
+RUN pnpm --filter @hcloud/api-gateway build
+
+FROM node:22-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+RUN corepack enable
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/apps/api-gateway/dist ./dist
+COPY --from=deps /app/scripts ./scripts
+COPY --from=deps /app/prisma ./prisma
+EXPOSE 3000
+CMD ["node", "scripts/start-api.cjs"]

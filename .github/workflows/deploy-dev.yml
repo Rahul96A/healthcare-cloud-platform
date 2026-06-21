@@ -1,0 +1,13 @@
+name: deploy-dev
+on:
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with: { creds: '${{ secrets.AZURE_CREDENTIALS }}' }
+      - run: az aks get-credentials --resource-group ${{ secrets.AKS_RESOURCE_GROUP }} --name ${{ secrets.AKS_CLUSTER }} --overwrite-existing
+      - run: helm upgrade --install hcloud infra/helm/healthcare-platform --namespace hcloud --create-namespace --set image.tag=${{ github.sha }}
